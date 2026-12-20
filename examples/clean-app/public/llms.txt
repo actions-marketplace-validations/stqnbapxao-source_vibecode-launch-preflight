@@ -1,0 +1,8 @@
+# PulseKit
+
+> Lightweight SaaS launch analytics and clean Supabase workflow starter.
+
+## Docs
+- [Home](https://pulsekit.example.com/)
+- [Pricing](https://pulsekit.example.com/pricing)
+- [Documentation](https://pulsekit.example.com/docs)

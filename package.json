@@ -1,0 +1,53 @@
+{
+  "name": "vibecode-launch-preflight",
+  "version": "0.1.0",
+  "description": "Zero-dependency 30-point static launch preflight auditor for Next.js, Vite, React, Lovable, Bolt, and Supabase repositories ($0 offline CLI & GitHub Action).",
+  "license": "MIT",
+  "author": "StructMint",
+  "type": "module",
+  "main": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "bin": {
+    "vibecode-launch-preflight": "./bin/vibecode-launch-preflight.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "vibecoding",
+    "nextjs",
+    "supabase",
+    "lovable",
+    "bolt",
+    "preflight",
+    "rls",
+    "hydration",
+    "llms-txt",
+    "github-action",
+    "security",
+    "seo",
+    "a11y",
+    "cli"
+  ],
+  "files": [
+    "bin",
+    "src",
+    "CHECKLIST.md",
+    "docs",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stqnbapxao-source/vibecode-launch-preflight.git"
+  },
+  "homepage": "https://github.com/stqnbapxao-source/vibecode-launch-preflight#readme",
+  "bugs": {
+    "url": "https://github.com/stqnbapxao-source/vibecode-launch-preflight/issues"
+  }
+}

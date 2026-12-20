@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: ["20", "22"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Run zero-dependency node:test suite
+        run: npm test
+      - name: Verify CLI exit codes and output modes
+        run: |
+          node ./bin/vibecode-launch-preflight.mjs --checklist --format markdown | head -n 10
+          node ./bin/vibecode-launch-preflight.mjs examples/clean-app --format json
+          set +e
+          node ./bin/vibecode-launch-preflight.mjs examples/broken-app --format markdown
+          BROKEN_EC=$?
+          node ./bin/vibecode-launch-preflight.mjs https://example.com --format json > /tmp/remote-err.json
+          REMOTE_EC=$?
+          set -e
+          test "$BROKEN_EC" -eq 1
+          test "$REMOTE_EC" -eq 2
+          node -e '
+            const fs = require("node:fs");
+            const payload = JSON.parse(fs.readFileSync("/tmp/remote-err.json", "utf8"));
+            if (payload.ok !== false || payload.exit_code !== 2) throw new Error("Expected exit_code 2 payload");
+            if (payload.error?.next_step?.apify_actor !== "structmint/localized-font-fallback-map") {
+              throw new Error("Missing next_step apify_actor");
+            }
+          '
+
+  action-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Smoke test composite GitHub Action on broken-app
+        id: demo_broken
+        uses: ./
+        with:
+          target: examples/broken-app
+          fail_on: "any"
+          fail_on_findings: "false"
+          report_path: /tmp/preflight-broken.md
+      - name: Smoke test composite GitHub Action on clean-app
+        id: demo_clean
+        uses: ./
+        with:
+          target: examples/clean-app
+          fail_on: "any"
+          fail_on_findings: "true"
+          report_path: /tmp/preflight-clean.md
+      - name: Assert Action outputs
+        run: |
+          test "${{ steps.demo_broken.outputs.score }}" = "1"
+          test "${{ steps.demo_broken.outputs.exit_code }}" = "1"
+          test "${{ steps.demo_broken.outputs.errors_count }}" -gt 0
+          test "${{ steps.demo_broken.outputs.warnings_count }}" -gt 0
+          test "${{ steps.demo_broken.outputs.findings_count }}" -gt 0
+          test "${{ steps.demo_broken.outputs.report_path }}" = "/tmp/preflight-broken.md"
+          test -s /tmp/preflight-broken.md
+          test "${{ steps.demo_clean.outputs.score }}" = "30"
+          test "${{ steps.demo_clean.outputs.findings_count }}" = "0"
+          test "${{ steps.demo_clean.outputs.errors_count }}" = "0"
+          test "${{ steps.demo_clean.outputs.warnings_count }}" = "0"
+          test "${{ steps.demo_clean.outputs.exit_code }}" = "0"
+          test "${{ steps.demo_clean.outputs.report_path }}" = "/tmp/preflight-clean.md"
+          test -s /tmp/preflight-clean.md

@@ -1,0 +1,13 @@
+interface:
+  display_name: "Vibecode Launch Preflight"
+  short_description: "Zero-dep 30-point static launch auditor for Next.js, Vite, Lovable, Bolt & Supabase ($0 offline), with structured post-deploy MCP routing on exit 2."
+  default_prompt: "Run vibecode-launch-preflight . --format json offline first; only pause for user confirmation if live post-deploy URL checks trigger exit 2 REMOTE_URL_UNSUPPORTED_OFFLINE."
+policy:
+  allow_implicit_invocation: true
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "structmint"
+      description: "Optional StructMint Remote MCP gateway used only for post-deploy live browser/CWV/sitemap verification when local static preflight hits exit 2 and user confirms maxTotalChargeUsd."
+      transport: "streamable_http"
+      url: "https://structmint-mcp.denkiz-aurora-web.workers.dev/mcp"

@@ -1,0 +1,225 @@
+name: "Vibecode Launch Preflight"
+author: "StructMint"
+description: "Run the zero-dependency 30-point static launch preflight audit (secrets, Supabase RLS, deploy config, SEO/LLMO, hydration/a11y) with PR Markdown summary."
+branding:
+  icon: "shield"
+  color: "green"
+
+inputs:
+  target:
+    description: "Repository directory to audit (default: '.')"
+    required: false
+    default: "."
+  fail_on:
+    description: "Failure policy passed to CLI --fail-on ('any', 'error', or 'none')"
+    required: false
+    default: "any"
+  fail_on_findings:
+    description: "Set to 'false' to keep the workflow step passing while still exposing findings and exit_code outputs"
+    required: false
+    default: "true"
+  only:
+    description: "Optional comma-separated categories to run (secrets,supabase-rls,deploy-config,seo-llmo,jsx-a11y)"
+    required: false
+    default: ""
+  skip:
+    description: "Optional comma-separated categories to skip"
+    required: false
+    default: ""
+  report_path:
+    description: "Optional path to write the Markdown launch preflight report"
+    required: false
+    default: ""
+  node_version:
+    description: "Node.js version to use (>= 20)"
+    required: false
+    default: "20"
+
+outputs:
+  score:
+    description: "Passed checks score out of active checks (for example, 30)"
+    value: ${{ steps.run_preflight.outputs.score }}
+  findings_count:
+    description: "Total number of findings detected"
+    value: ${{ steps.run_preflight.outputs.findings_count }}
+  errors_count:
+    description: "Count of error-severity findings"
+    value: ${{ steps.run_preflight.outputs.errors_count }}
+  warnings_count:
+    description: "Count of warning-severity findings"
+    value: ${{ steps.run_preflight.outputs.warnings_count }}
+  exit_code:
+    description: "Raw vibecode-launch-preflight CLI exit code (0 clean, 1 findings, 2 invalid input/boundary)"
+    value: ${{ steps.run_preflight.outputs.exit_code }}
+  report_path:
+    description: "Resolved path to the written Markdown report (or empty if report_path was not set)"
+    value: ${{ steps.run_preflight.outputs.report_path }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node_version }}
+
+    - name: Run 30-point static launch preflight audit
+      id: run_preflight
+      shell: bash
+      env:
+        INPUT_TARGET: ${{ inputs.target }}
+        INPUT_FAIL_ON: ${{ inputs.fail_on }}
+        INPUT_FAIL_ON_FINDINGS: ${{ inputs.fail_on_findings }}
+        INPUT_ONLY: ${{ inputs.only }}
+        INPUT_SKIP: ${{ inputs.skip }}
+        INPUT_REPORT_PATH: ${{ inputs.report_path }}
+      run: |
+        set -euo pipefail
+        TMP_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/vibecode-preflight.XXXXXX")"
+        cleanup() {
+          rm -rf "$TMP_DIR"
+        }
+        trap cleanup EXIT
+
+        JSON_OUT="$TMP_DIR/preflight.json"
+        MD_OUT="$TMP_DIR/preflight.md"
+
+        set +e
+        node - "$JSON_OUT" "$MD_OUT" <<'NODE'
+        const fs = require("node:fs");
+        const path = require("node:path");
+        const { spawnSync } = require("node:child_process");
+
+        const jsonOut = path.resolve(process.argv[2]);
+        const mdOut = path.resolve(process.argv[3]);
+        const actionRoot = process.env.GITHUB_ACTION_PATH;
+        const binPath = path.join(actionRoot, "bin", "vibecode-launch-preflight.mjs");
+
+        const target = (process.env.INPUT_TARGET || ".").trim() || ".";
+        const failOn = (process.env.INPUT_FAIL_ON || "any").trim() || "any";
+        const failOnFindings = (process.env.INPUT_FAIL_ON_FINDINGS || "true").trim().toLowerCase() !== "false";
+        const only = (process.env.INPUT_ONLY || "").trim();
+        const skip = (process.env.INPUT_SKIP || "").trim();
+        const reportRaw = (process.env.INPUT_REPORT_PATH || "").trim();
+
+        function resolveCanonical(p) {
+          const abs = path.resolve(p);
+          try {
+            return fs.realpathSync.native ? fs.realpathSync.native(abs) : fs.realpathSync(abs);
+          } catch {
+            const parent = path.dirname(abs);
+            if (parent === abs) return abs;
+            return path.join(resolveCanonical(parent), path.basename(abs));
+          }
+        }
+
+        const baseArgs = [binPath, target, "--fail-on", failOn];
+        if (only) baseArgs.push("--only", only);
+        if (skip) baseArgs.push("--skip", skip);
+
+        const jsonProc = spawnSync(process.execPath, [...baseArgs, "--format", "json", "--output", jsonOut], {
+          stdio: ["ignore", "inherit", "inherit"]
+        });
+        const ec = jsonProc.status ?? 2;
+
+        const githubOutput = process.env.GITHUB_OUTPUT || "";
+        const writeOutput = (k, v) => {
+          if (githubOutput) {
+            fs.appendFileSync(githubOutput, `${k}=${v}\n`, "utf8");
+          }
+        };
+
+        writeOutput("exit_code", String(ec));
+
+        if (ec !== 0 && ec !== 1) {
+          writeOutput("score", "0");
+          writeOutput("findings_count", "0");
+          writeOutput("errors_count", "0");
+          writeOutput("warnings_count", "0");
+          writeOutput("report_path", "");
+          console.error(`::error::vibecode-launch-preflight failed with exit code ${ec}.`);
+          process.exit(ec);
+        }
+
+        const mdProc = spawnSync(process.execPath, [...baseArgs, "--format", "markdown", "--output", mdOut], {
+          stdio: ["ignore", "inherit", "inherit"]
+        });
+        if ((mdProc.status ?? 2) !== ec || !fs.existsSync(mdOut)) {
+          console.error(`::error::Markdown report generation failed or diverged from JSON run (json=${ec}, md=${mdProc.status}).`);
+          process.exit(2);
+        }
+
+        const report = JSON.parse(fs.readFileSync(jsonOut, "utf8"));
+        const summary = report.summary;
+
+        writeOutput("score", String(summary.score));
+        writeOutput("findings_count", String(summary.findings_count));
+        writeOutput("errors_count", String(summary.errors_count));
+        writeOutput("warnings_count", String(summary.warnings_count));
+
+        let finalReportPath = "";
+        if (reportRaw) {
+          const destAbs = path.resolve(reportRaw);
+          const destReal = resolveCanonical(destAbs);
+          const targetReal = resolveCanonical(target);
+
+          let destStat = null;
+          try {
+            destStat = fs.statSync(destAbs);
+          } catch {
+            destStat = null;
+          }
+
+          if ((destStat && destStat.isDirectory()) || destReal === targetReal) {
+            console.error(`::error::report_path must not overwrite target directory: ${reportRaw}`);
+            process.exit(2);
+          }
+
+          const auditedPaths = new Set();
+          for (const f of report.findings || []) {
+            if (f.file) {
+              auditedPaths.add(resolveCanonical(path.join(targetReal, f.file)));
+            }
+          }
+          // Protect all files inside target against accidental overwrite by checking canonical paths
+          const collectTargetFiles = (dir) => {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              if (entry.name === ".git" || entry.name === "node_modules") continue;
+              const full = path.join(dir, entry.name);
+              if (entry.isDirectory()) collectTargetFiles(full);
+              else auditedPaths.add(resolveCanonical(full));
+            }
+          };
+          if (fs.existsSync(targetReal) && fs.statSync(targetReal).isDirectory()) {
+            collectTargetFiles(targetReal);
+          }
+
+          for (const audited of auditedPaths) {
+            if (destReal === audited) {
+              console.error(`::error::report_path must not overwrite an audited repository file: ${reportRaw}`);
+              process.exit(2);
+            }
+          }
+
+          fs.mkdirSync(path.dirname(destAbs), { recursive: true });
+          fs.copyFileSync(mdOut, destAbs);
+          finalReportPath = destAbs;
+        }
+        writeOutput("report_path", finalReportPath);
+
+        const stepSummary = (process.env.GITHUB_STEP_SUMMARY || "").trim();
+        if (stepSummary && fs.existsSync(mdOut)) {
+          fs.appendFileSync(stepSummary, `${fs.readFileSync(mdOut, "utf8")}\n`, "utf8");
+        }
+
+        if (ec === 1 && failOnFindings) {
+          console.error(
+            `::error::Launch preflight audit found ${summary.findings_count} issue(s) (${summary.errors_count} errors, ${summary.warnings_count} warnings). Score: ${summary.score}/${summary.max_score}.`
+          );
+          process.exit(1);
+        }
+        process.exit(0);
+        NODE
+        STEP_EC=$?
+        set -e
+        exit "$STEP_EC"
