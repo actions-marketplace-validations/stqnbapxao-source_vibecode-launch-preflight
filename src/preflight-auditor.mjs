@@ -8,7 +8,7 @@ import { CATEGORIES, CHECKLIST_ITEMS } from "./models.mjs";
 import { RepoFileCollector } from "./utils/file-collector.mjs";
 import { assertSafeOutputPath, isRemoteUrl, normalizeCategory } from "./utils/path-safety.mjs";
 
-export const TOOL_VERSION = "0.1.0";
+export const TOOL_VERSION = "0.1.1";
 
 const VALID_FAIL_ON = new Set(["any", "error", "none"]);
 

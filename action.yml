@@ -1,6 +1,6 @@
 name: "Vibecode Launch Preflight"
 author: "StructMint"
-description: "Run the zero-dependency 30-point static launch preflight audit (secrets, Supabase RLS, deploy config, SEO/LLMO, hydration/a11y) with PR Markdown summary."
+description: "Run a 30-point zero-dep launch preflight audit (secrets, Supabase RLS, deploy, SEO/LLMO, hydration/a11y) in CI PRs."
 branding:
   icon: "shield"
   color: "green"

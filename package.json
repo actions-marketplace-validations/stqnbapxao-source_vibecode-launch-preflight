@@ -1,6 +1,6 @@
 {
   "name": "vibecode-launch-preflight",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Zero-dependency 30-point static launch preflight auditor for Next.js, Vite, React, Lovable, Bolt, and Supabase repositories ($0 offline CLI & GitHub Action).",
   "license": "MIT",
   "author": "StructMint",
